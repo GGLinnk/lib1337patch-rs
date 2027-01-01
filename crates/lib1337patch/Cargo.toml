@@ -1,6 +1,6 @@
 [package]
 name = "lib1337patch"
-description = "Library dedicated to parsing 1337 patch files."
+description = "Reads and writes the .1337 patch files of x64dbg."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,11 +8,14 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme.workspace = true
-keywords = ["1337patch", "library", "parser"]
-categories = ["parser-implementations", "data-structures", "encoding"]
+keywords = ["x64dbg", "1337", "patch", "parser"]
+categories = ["parser-implementations", "development-tools::debugging"]
+
+[dependencies]
+thiserror.workspace = true
 
 [dev-dependencies]
-tempfile = "3.10"
+proptest.workspace = true
 
 [lints]
 workspace = true
