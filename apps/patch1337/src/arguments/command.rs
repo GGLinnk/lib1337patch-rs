@@ -1,6 +1,6 @@
 use clap::Subcommand;
 
-use super::{CheckArguments, CreateArguments, PatchArguments, ShowArguments};
+use super::{CheckArguments, CreateArguments, FormatArguments, PatchArguments, ShowArguments};
 
 /// What the tool is asked to do.
 #[derive(Debug, Subcommand)]
@@ -15,4 +15,6 @@ pub enum Command {
     Revert(PatchArguments),
     /// Make a patch file from an original and a modified binary.
     Create(CreateArguments),
+    /// Rewrite a patch file in the form x64dbg exports, in either width.
+    Format(FormatArguments),
 }

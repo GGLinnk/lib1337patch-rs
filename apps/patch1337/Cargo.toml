@@ -26,5 +26,8 @@ assert_cmd.workspace = true
 pe-fixtures.workspace = true
 tempfile.workspace = true
 
+[target.'cfg(windows)'.dev-dependencies]
+tokio.workspace = true
+
 [lints]
 workspace = true
