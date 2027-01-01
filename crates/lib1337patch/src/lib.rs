@@ -18,13 +18,23 @@
 //! assert_eq!(exported, b">app.exe\n00001000:74->EB\n");
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
+//!
+//! The `pe` feature maps those addresses into a PE file, patches its bytes and compares two files.
 
 #![forbid(unsafe_code)]
 
 mod format;
+#[cfg(feature = "pe")]
+mod pe;
 
 pub use format::{
     AddressWidth, ByteField, BytePatch, BytePatchAtAddress, BytePatchWithOriginal,
     DEFAULT_LINE_LIMIT, ModuleName, ModuleNameError, ModuleNameMatch, ModulePatches, ParseError,
     ParseErrorKind, PatchFile, ReadError, Rva, WriteError,
+};
+#[cfg(feature = "pe")]
+pub use pe::{
+    CompareError, FileOffset, ImageComparison, ImageError, ImageLayout, MismatchPolicy,
+    PatchDirection, PatchEffect, PatchOutcome, PatchRefusal, RelocationTableError,
+    UnaddressedDifference, UnmappedAddress, compare_images, patch_image,
 };
