@@ -1,15 +1,37 @@
-[package]
-name = "lib1337patch"
-description = "Library dedicated to parsing 1337 patch files."
+[workspace]
+resolver = "3"
+members = ["apps/patch1337", "crates/lib1337patch", "crates/pe-fixtures"]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2024"
+rust-version = "1.101"
 license = "MIT"
 authors = ["Gabriel GRONDIN (GGLinnk) <gglinnk@protonmail.com>"]
 repository = "https://github.com/GGLinnk/lib1337patch-rs"
 readme = "README.md"
-keywords = ["1337patch", "library", "parser"]
-categories = ["parser-implementations", "data-structures", "encoding"]
-publish = true
-version = "0.2.2"
-edition = "2021"
 
-[dev-dependencies]
-tempfile = "3.10"
+[workspace.dependencies]
+anyhow = "1.0.105"
+assert_cmd = "2.2.2"
+clap = { version = "4.6.10", features = ["derive", "env"] }
+embed-manifest = "1.5.1"
+lib1337patch = { path = "crates/lib1337patch", version = "0.3.0" }
+object = { version = "0.41.1", default-features = false, features = ["read_core", "pe"] }
+pe-fixtures = { path = "crates/pe-fixtures" }
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+tempfile = "3.27.0"
+thiserror = "2.0.27"
+tokio = { version = "1.55.1", default-features = false, features = ["net", "rt", "time"] }
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+expect_used = "warn"
+indexing_slicing = "warn"
+panic = "warn"
+unwrap_used = "warn"

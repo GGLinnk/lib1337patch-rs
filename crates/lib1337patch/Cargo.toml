@@ -1,0 +1,38 @@
+[package]
+name = "lib1337patch"
+description = "Reads, writes and applies the .1337 patch files of x64dbg."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords = ["x64dbg", "1337", "patch", "parser", "pe"]
+categories = ["parser-implementations", "development-tools::debugging"]
+
+[features]
+# Maps patches into PE files: their layout, patching and comparison.
+pe = ["dep:object"]
+
+[dependencies]
+object = { workspace = true, optional = true }
+thiserror.workspace = true
+
+[dev-dependencies]
+pe-fixtures.workspace = true
+proptest.workspace = true
+
+[[test]]
+name = "mapping"
+required-features = ["pe"]
+
+[[test]]
+name = "patching"
+required-features = ["pe"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints]
+workspace = true

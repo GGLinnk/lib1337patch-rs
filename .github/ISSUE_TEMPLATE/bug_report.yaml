@@ -1,5 +1,5 @@
 name: Bug report
-description: 'Please take time to fill this form for a better '
+description: 'Please take the time to fill in this form.'
 title: '[Bug]: '
 labels:
   - bug
@@ -12,8 +12,24 @@ body:
         Please search to see if an issue already exists for the bug you
         encountered.
       options:
-        - label: I haved searched
+        - label: I have searched
           required: true
+  - type: dropdown
+    id: package
+    attributes:
+      label: Which package is concerned?
+      options:
+        - patch1337 (command-line tool)
+        - lib1337patch (library)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version of the package, as `patch1337 --version` prints it for the tool.
+    validations:
+      required: true
   - type: textarea
     id: description
     attributes:
@@ -38,12 +54,12 @@ body:
   - type: dropdown
     id: os
     attributes:
-      label: What OS are you running ?
+      label: What OS are you running?
       options:
         - Windows
         - Linux
-        - MacOS
-        - Embeded
+        - macOS
+        - Embedded
         - Others
     validations:
       required: true
