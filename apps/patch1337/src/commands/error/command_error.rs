@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use lib1337patch::{ImageError, ReadError};
 
 use super::SelectionError;
+use crate::destination::DestinationError;
 
 /// Why a command could not run to its end.
 #[derive(Debug, thiserror::Error)]
@@ -42,4 +43,12 @@ pub enum CommandError {
     Selection(#[from] SelectionError),
     #[error("cannot write to standard output")]
     Output(#[source] io::Error),
+    #[error("{} is written, but the report of it cannot be", path.display())]
+    ReportAfterWrite {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error(transparent)]
+    Destination(#[from] DestinationError),
 }

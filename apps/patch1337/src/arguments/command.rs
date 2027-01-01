@@ -1,6 +1,6 @@
 use clap::Subcommand;
 
-use super::{CheckArguments, ShowArguments};
+use super::{CheckArguments, PatchArguments, ShowArguments};
 
 /// What the tool is asked to do.
 #[derive(Debug, Subcommand)]
@@ -9,4 +9,8 @@ pub enum Command {
     Show(ShowArguments),
     /// Tell whether each patch applies to a binary, without writing.
     Check(CheckArguments),
+    /// Patch a binary.
+    Apply(PatchArguments),
+    /// Restore the original bytes of a patched binary.
+    Revert(PatchArguments),
 }

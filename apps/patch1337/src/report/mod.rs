@@ -5,6 +5,8 @@ mod check;
 mod diagnostics;
 mod listing;
 mod patch_line;
+mod patching;
+mod written;
 
 pub use check::check;
 pub use diagnostics::{
@@ -12,3 +14,5 @@ pub use diagnostics::{
     startup, unaddressed, unlocked,
 };
 pub use listing::listing;
+pub use patching::patching;
+pub use written::written;
