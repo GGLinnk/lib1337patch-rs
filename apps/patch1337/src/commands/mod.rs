@@ -2,6 +2,7 @@
 
 mod check;
 mod constants;
+mod create;
 mod error;
 mod exit_status;
 mod input;
@@ -24,5 +25,6 @@ pub fn run(command: Command) -> Result<ExitStatus, CommandError> {
         Command::Check(arguments) => check::run(&arguments),
         Command::Apply(arguments) => patch::run(&arguments, PatchDirection::Apply),
         Command::Revert(arguments) => patch::run(&arguments, PatchDirection::Revert),
+        Command::Create(arguments) => create::run(&arguments),
     }
 }

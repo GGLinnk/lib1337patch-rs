@@ -4,6 +4,7 @@ mod check_arguments;
 mod command;
 mod command_line;
 mod constants;
+mod create_arguments;
 mod if_exists_argument;
 mod invocation;
 mod mismatch_choice;
@@ -14,6 +15,7 @@ mod unmapped_choice;
 
 pub use check_arguments::CheckArguments;
 pub use command::Command;
+pub use create_arguments::CreateArguments;
 pub use if_exists_argument::IfExistsArgument;
 pub use invocation::{Invocation, parse};
 pub use mismatch_choice::MismatchChoice;

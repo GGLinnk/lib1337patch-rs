@@ -1,6 +1,6 @@
 use clap::Subcommand;
 
-use super::{CheckArguments, PatchArguments, ShowArguments};
+use super::{CheckArguments, CreateArguments, PatchArguments, ShowArguments};
 
 /// What the tool is asked to do.
 #[derive(Debug, Subcommand)]
@@ -13,4 +13,6 @@ pub enum Command {
     Apply(PatchArguments),
     /// Restore the original bytes of a patched binary.
     Revert(PatchArguments),
+    /// Make a patch file from an original and a modified binary.
+    Create(CreateArguments),
 }
