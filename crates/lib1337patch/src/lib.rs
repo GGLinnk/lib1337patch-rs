@@ -38,3 +38,8 @@ pub use pe::{
     PatchDirection, PatchEffect, PatchOutcome, PatchRefusal, RelocationTableError,
     UnaddressedDifference, UnmappedAddress, compare_images, patch_image,
 };
+
+/// Compiles the example of the README.
+#[cfg(all(doctest, feature = "pe"))]
+#[doc = include_str!("../../../README.md")]
+struct ReadmeExample;
