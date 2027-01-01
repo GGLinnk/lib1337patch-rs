@@ -3,6 +3,7 @@ name = "lib1337patch"
 description = "Library dedicated to parsing 1337 patch files."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
@@ -12,3 +13,6 @@ categories = ["parser-implementations", "data-structures", "encoding"]
 
 [dev-dependencies]
 tempfile = "3.10"
+
+[lints]
+workspace = true

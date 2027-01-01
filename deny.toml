@@ -1,0 +1,26 @@
+[graph]
+all-features = true
+
+[advisories]
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+
+[licenses]
+allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
+include-dev = true
+
+[bans]
+multiple-versions = "deny"
+multiple-versions-include-dev = true
+wildcards = "deny"
+allow-wildcard-paths = true
+skip = [
+    { crate = "windows-link@0.2.1", reason = "upstream crates depend on two versions of windows-link" },
+    { crate = "windows-sys@0.61.2", reason = "upstream crates depend on two versions of windows-sys" },
+]
+
+[sources]
+unknown-git = "deny"
+unknown-registry = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
