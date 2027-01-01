@@ -1,0 +1,394 @@
+name: Release
+
+run-name: Release ${{ inputs.tag || github.ref_name }}
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag vX.Y.Z to release
+        required: true
+        type: string
+
+# Runs of one tag wait for each other, and none cancels a run in progress.
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  LIBRARY: lib1337patch
+  TOOL: patch1337
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  validate:
+    name: Validate the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - name: Check the tag
+        id: tag
+        env:
+          # A value typed by hand reaches the script as data, never as part of its text.
+          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG_LENGTH_MAX: 64
+        run: |
+          set -euo pipefail
+          refuse() {
+            echo "::error title=Tag refused::$1"
+            exit 1
+          }
+
+          # Quoted, so that no line break of a refused tag can start a workflow command.
+          shown=$(printf '%q' "$TAG")
+          if (( ${#TAG} > TAG_LENGTH_MAX )); then
+            refuse "the tag is longer than $TAG_LENGTH_MAX characters"
+          fi
+          number='(0|[1-9][0-9]*)'
+          pattern="^v${number}\.${number}\.${number}\$"
+          [[ $TAG =~ $pattern ]] || refuse "$shown has not the form vX.Y.Z"
+
+          git show-ref --verify --quiet "refs/tags/$TAG" || refuse "the tag $TAG does not exist"
+          commit=$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}") || refuse "the tag $TAG names no commit"
+
+          status=0
+          git merge-base --is-ancestor "$commit" refs/remotes/origin/main || status=$?
+          case $status in
+            0) ;;
+            1) refuse "the tag $TAG is not on main" ;;
+            *) refuse "git could not compare the tag $TAG with main" ;;
+          esac
+
+          git checkout --quiet --detach "$commit"
+          metadata=$(cargo +stable metadata --no-deps --format-version 1)
+          version=${TAG#v}
+          for package in "$LIBRARY" "$TOOL"; do
+            found=$(jq --raw-output --arg name "$package" \
+              '.packages[] | select(.name == $name) | .version' <<<"$metadata")
+            [[ -n $found ]] || refuse "the tag $TAG holds no package $package"
+            [[ $found == "$version" ]] || refuse "the tag $TAG differs from the version $found of $package"
+          done
+
+          {
+            echo "tag=$TAG"
+            echo "version=$version"
+            echo "commit=$commit"
+          } >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks
+    needs: validate
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.validate.outputs.commit }}
+
+  package:
+    name: Packages
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      # Each package is built from its archive here, where no publishing token exists.
+      - run: cargo +stable package --locked --package "$LIBRARY" --package "$TOOL"
+
+  binaries:
+    name: Binary (${{ matrix.target }})
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            # Linked statically, so that it depends on no C library of the user's system.
+            target: x86_64-unknown-linux-musl
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ matrix.target }}
+      TAG: ${{ needs.validate.outputs.tag }}
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --target "$TARGET"
+      - run: cargo +stable build --release --locked --package "$TOOL" --target "$TARGET"
+      - name: Start the binary
+        run: |
+          set -euo pipefail
+          reported=$("target/$TARGET/release/$TOOL" --version)
+          if [[ $reported != "$TOOL $VERSION" ]]; then
+            echo "::error::the binary reports '$reported' instead of '$TOOL $VERSION'"
+            exit 1
+          fi
+          echo "$reported"
+      - name: Check that the binary is linked statically
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          headers=$(readelf --program-headers "target/$TARGET/release/$TOOL")
+          if grep --quiet INTERP <<<"$headers"; then
+            echo "::error::the binary asks for a dynamic loader"
+            exit 1
+          fi
+      - name: Make the archive
+        run: |
+          set -euo pipefail
+          folder="$TOOL-$TAG-$TARGET"
+          mkdir -p "dist/$folder"
+          cp LICENSE README.md "dist/$folder/"
+          if [[ $RUNNER_OS == Windows ]]; then
+            cp "target/$TARGET/release/$TOOL.exe" "dist/$folder/"
+            cd dist
+            7z a -tzip "$folder.zip" "$folder"
+          else
+            cp "target/$TARGET/release/$TOOL" "dist/$folder/"
+            cd dist
+            tar -czf "$folder.tar.gz" "$folder"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binaries-${{ matrix.target }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    name: Publish on crates.io
+    needs: [validate, checks, package, binaries]
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ needs.validate.outputs.tag }}
+      VERSION: ${{ needs.validate.outputs.version }}
+      CRATES_INDEX: https://index.crates.io
+      LOOKUP_RETRIES: 3
+      LOOKUP_SECONDS: 30
+      INDEX_ATTEMPTS: 30
+      INDEX_PAUSE_SECONDS: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - name: Look up what crates.io holds
+        id: registry
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/release-state.sh" <<'FUNCTIONS'
+          # Prints published, unpublished or absent for VERSION of the crate $1.
+          # Fails when crates.io gives no answer, which is none of the three.
+          release_state() {
+            local crate=$1 body code
+            body=$(mktemp)
+            # The sparse index files a crate under the first two and the next two letters of its name.
+            code=$(curl --silent --show-error --output "$body" --write-out '%{http_code}' \
+              --retry "$LOOKUP_RETRIES" --retry-all-errors --max-time "$LOOKUP_SECONDS" \
+              "$CRATES_INDEX/${crate:0:2}/${crate:2:2}/$crate") || {
+              echo "::error::crates.io could not be reached to look up $crate" >&2
+              return 1
+            }
+            case $code in
+              200)
+                jq --raw-output --slurp --arg version "$VERSION" \
+                  'if any(.[]; .vers == $version) then "published" else "unpublished" end' "$body"
+                ;;
+              404) echo absent ;;
+              *)
+                echo "::error::crates.io answered $code to the lookup of $crate" >&2
+                return 1
+                ;;
+            esac
+          }
+          FUNCTIONS
+          source "$RUNNER_TEMP/release-state.sh"
+
+          library=$(release_state "$LIBRARY")
+          tool=$(release_state "$TOOL")
+          echo "$LIBRARY $VERSION: $library"
+          echo "$TOOL $VERSION: $tool"
+          {
+            echo "library=$library"
+            echo "tool=$tool"
+          } >> "$GITHUB_OUTPUT"
+      # The approval can wait for long, and neither a publication nor a release may follow a moved tag.
+      - &require_tag
+        name: Check that the tag still names the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          COMMIT: ${{ needs.validate.outputs.commit }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/require-tag.sh" <<'FUNCTIONS'
+          # Fails unless the tag of the repository, annotated or not, names the validated commit.
+          require_tag() {
+            local found
+            found=$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)
+            if [[ $found != "$COMMIT" ]]; then
+              echo "::error title=Tag moved::the tag $TAG no longer names the commit $COMMIT"
+              exit 1
+            fi
+          }
+          FUNCTIONS
+          source "$RUNNER_TEMP/require-tag.sh"
+          require_tag
+      - name: Get a publishing token
+        id: auth
+        if: steps.registry.outputs.library != 'published' || steps.registry.outputs.tool == 'unpublished'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      # Without the verification build, no code of a dependency runs beside the token.
+      - name: Publish the library
+        if: steps.registry.outputs.library != 'published'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo +stable publish --locked --no-verify --package "$LIBRARY"
+      - name: Wait for the library in the index
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/release-state.sh"
+          for (( attempt = 1; attempt <= INDEX_ATTEMPTS; attempt++ )); do
+            state=$(release_state "$LIBRARY")
+            if [[ $state == published ]]; then
+              exit 0
+            fi
+            sleep "$INDEX_PAUSE_SECONDS"
+          done
+          echo "::error::$LIBRARY $VERSION is not in the index of crates.io yet; start this run again later"
+          exit 1
+      - name: Stop before a first publication
+        if: steps.registry.outputs.tool == 'absent'
+        run: |
+          set -euo pipefail
+          message="$TOOL is not on crates.io, and trusted publishing cannot create a crate."
+          message+=" From a clean checkout of the tag $TAG, run: cargo publish --locked --no-verify --package $TOOL."
+          message+=" Then declare the trusted publisher of $TOOL on crates.io"
+          message+=" (repository $GITHUB_REPOSITORY, workflow release.yml, environment release)"
+          message+=" and start this run again."
+          echo "::error title=First publication of $TOOL::$message"
+          exit 1
+      - name: Publish the tool
+        if: steps.registry.outputs.tool == 'unpublished'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo +stable publish --locked --no-verify --package "$TOOL"
+
+  release:
+    name: GitHub release
+    needs: [validate, publish, binaries]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.validate.outputs.tag }}
+      COMMIT: ${{ needs.validate.outputs.commit }}
+      SUMS: SHA256SUMS
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binaries-*
+          path: dist
+          merge-multiple: true
+      - *require_tag
+      - name: Create or complete the release
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/require-tag.sh"
+          fail() {
+            echo "::error title=GitHub release::$1"
+            exit 1
+          }
+
+          shopt -s nullglob
+          archives=(dist/*)
+          (( ${#archives[@]} > 0 )) || fail "there is no archive to attach"
+
+          # The list holds the drafts too, and a failed request is not an empty list.
+          releases=$(gh api --paginate "repos/$GH_REPO/releases")
+          count=$(jq --slurp --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | length' <<<"$releases")
+          case $count in
+            0) gh release create "$TAG" --verify-tag --draft --title "$TAG" --generate-notes ;;
+            1) ;;
+            *) fail "$count releases carry the tag $TAG: keep one, then start this run again" ;;
+          esac
+
+          release=$(gh release view "$TAG" --json databaseId,isDraft,assets)
+          is_attached() {
+            jq --exit-status --arg name "$1" \
+              'any(.assets[]; .name == $name and .state == "uploaded")' <<<"$release" > /dev/null
+          }
+
+          # A published release keeps what it holds, and the sum of a kept archive is taken from it.
+          # A draft takes the archives of this run: those it holds may come from another commit.
+          draft=$(jq .isDraft <<<"$release")
+          mkdir assets published
+          for archive in "${archives[@]}"; do
+            name=${archive##*/}
+            if [[ $draft == false ]] && is_attached "$name"; then
+              gh release download "$TAG" --pattern "$name" --dir assets
+            else
+              gh release upload "$TAG" "$archive" --clobber
+              cp "$archive" assets/
+            fi
+          done
+
+          (cd assets && sha256sum -- *) > "$SUMS"
+          if is_attached "$SUMS"; then
+            gh release download "$TAG" --pattern "$SUMS" --dir published
+          fi
+          if ! cmp --silent "$SUMS" "published/$SUMS"; then
+            gh release upload "$TAG" "$SUMS" --clobber
+          fi
+
+          if [[ $draft == true ]]; then
+            require_tag
+            gh api --method PATCH "repos/$GH_REPO/releases/$(jq .databaseId <<<"$release")" \
+              --field draft=false --raw-field make_latest=legacy --silent
+            echo "The release of $TAG is published."
+          else
+            echo "The release of $TAG is complete."
+          fi
